@@ -43,9 +43,16 @@ import utils as ut
 st_all = time.time()
 #%% Open view of OISST (8GB for global)
 
+nday   = 5 # None for no smoothing, number of nday smoothed (see: smooth_daily_oisst,py)
+
 st     = time.time()
 ncpath = "/home/niu4/gliu8/share/OISST/mergetest/anom_detrend2_19820101-20251231/"
 ncname = "oisst_day_1_sst_anom.nc"
+if nday is not None:
+    smooth_str = "_%idaysmoothed" % nday
+    print("Load %i-day smoothed data" % nday)
+    ncname = proc.addstrtoext(ncname,smooth_str)
+
 dsview = xr.open_dataset(ncpath+ncname).load()
 xrname = '__xarray_dataarray_variable__'
 dsview = dsview.convert_calendar('noleap') # Remove Leap Year
@@ -107,6 +114,8 @@ if winsize == 0:
         lagcorr_day = xr.concat(lagcorr_day,dim='lag')
         
         outname = "%sdaily_acf_lagmax%i_nowindow_doy%03i.nc" % (outdir,nlags,doybase)
+        if nday is not None:
+            outname = proc.addstrtoext(outname,smooth_str)
         lagcorr_day.to_netcdf(outname)
 else:
     print("Running script with window size")
@@ -141,10 +150,12 @@ else:
         
         lagcorr_day = xr.concat(lagcorr_day,dim='lag')
         outname = "%sdaily_acf_lagmax%i_winsize%02i_doy%03i.nc" % (outdir,nlags,winsize,doybase)
+        if nday is not None:
+            outname = proc.addstrtoext(outname,smooth_str)
         lagcorr_day.to_netcdf(outname)
         
         # End DOY Loop
-
+# 
 print("Completed Script in %.2fs" % (time.time()-st_all))
     
 
