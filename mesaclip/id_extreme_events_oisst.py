@@ -72,11 +72,12 @@ tend                = "2025-12-31" #"2025-12-31"
 expname             = "oisst"
 vname               = "sst"
 freq                = "day_1" ##"day_1" # "day_1"#"month_1"
-procname            = "anom_detrend2_19820101-20251231"# "anom_detrend1_19820101-20251231_climatology1985to2014"
+procname            = "anom_detrend1_19820101-20251231_climatology1985to2014" # "anom_detrend2_19820101-20251231"# 
 #integratedintensity  = True # Set to True to apply Integrated Intensity threshold
-cull_first          = False #True # Set to True to cull events below minimu, duration before merging
-min_duration        = 1 #5
+cull_first          = True #False # Set to True to cull events below minimu, duration before merging
+min_duration        = 5 # 1 
 integrate_sign_only = False
+skip_negative       = True
 
 # Amplitude Thresholds
 # See `calc_rolling_threshold_oisst.py
@@ -97,7 +98,7 @@ if freq=="month_1":
 
 # Duration Thresholds
 combine_tol    = 1    # Set Fixed Tolerance (doesn't matter if efolding_tol is True)
-efolding_tol   = True #False #False
+efolding_tol   = False #False #False
 winsize        = 15
 tolname        = "efolding_winsize%i" % winsize #"ACFFitLag15" # "efolding_winsize%i" % winsize
 
@@ -153,10 +154,15 @@ if cumulative_intensity_criterion == 2:
 
 # Make Output Directory
 outpath_event  = "/home/niu4/gliu8/projects/mesaclip/events/%s/" % (procname)
-outdir_metrics = "%sMetrics_monthlybaseline%i_%s_%s_10to90Pct_cumulativeintensity%i_BaselineOnly_cullfirst%i/" % (outpath_event,monthly,thresname,tolname,
-                                                                                         cumulative_intensity_criterion,cull_first)
-if integrate_sign_only is False:
-    outdir_metrics = outdir_metrics[:-1] + "_signonly%i" % (integrate_sign_only) + "/"
+
+if efolding_tol is True:
+    outdir_metrics = "%sMetrics_monthlybaseline%i_%s_%s_10to90Pct_cumulativeintensity%i_BaselineOnly_cullfirst%i/" % (outpath_event,monthly,thresname,tolname,
+                                                                                             cumulative_intensity_criterion,cull_first)
+    if integrate_sign_only is False:
+        outdir_metrics = outdir_metrics[:-1] + "_signonly%i" % (integrate_sign_only) + "/"
+else:
+    outdir_metrics = "%sMetrics_monthlybaseline%i_%s_%s_10to90Pct_cullfirst%i/" % (outpath_event,monthly,thresname,tolname,
+                                                                                             cull_first)
     
 makedir(outdir_metrics)
 
@@ -311,59 +317,63 @@ print("\tSaved (+) Events in %.2f" % (time.time()-st))
 del events_pos,dsout
 
 # Now Calculate for Negative ===========================================
-st         = time.time()
-thresin    = thresholds_global.isel(quantile=0)
-positive   = False
-
-# Additional Correction for Positive/Negative
-if cumulative_intensity_criterion == 1: # Need to Select Correction Quantile
-    baseline_in = cumulative_intensity_baseline.isel(quantile=0) # Select Lower Baseline
+if skip_negative:
+    print("Negative events will not be idenified")
 else:
-    baseline_in = cumulative_intensity_baseline
+    st         = time.time()
+    thresin    = thresholds_global.isel(quantile=0)
+    positive   = False
     
-if efolding_tol:
-    events_neg = xr.apply_ufunc(
-        func_in,
-        dsload,
-        thresin,
-        positive,
-        dstol,
-        baseline_in,
-        input_core_dims=[["time"],["time"],[],['doy'],cumu_dims],
-        output_core_dims=outdims_xrfunc,
-        vectorize=True,
-    )
-else:
-    events_neg = xr.apply_ufunc(
-        func_in,
-        dsload,
-        thresin,
-        positive,
-        input_core_dims=[["time"],["time"],[]],
-        output_core_dims=outdims_xrfunc,
-        vectorize=True,
-    )
-print("\t(-) Events Found in %.2fs" % (time.time()-st))
-
-# Postprocess Output
-dsout    = xr.merge([events_neg[ii].rename(metric_names[ii]) for ii in range(len(events_neg))])
-# Reduce NaN
-nmax     = np.nanmax(dsout.nevents)
-# Check to see that they are all NaN after the last event
-chk_all_nan = [np.all(np.isnan(ds.isel(eventid=nmax).data)) for ds in events_neg[:-1]]
-if np.all(chk_all_nan):
-    print("\tReducing to Last Event ID (i=%i)" % (nmax))
-    dsout = dsout.isel(eventid=slice(0,nmax))
+    # Additional Correction for Positive/Negative
+    if cumulative_intensity_criterion == 1: # Need to Select Correction Quantile
+        baseline_in = cumulative_intensity_baseline.isel(quantile=0) # Select Lower Baseline
+    else:
+        baseline_in = cumulative_intensity_baseline
+        
+    if efolding_tol:
+        events_neg = xr.apply_ufunc(
+            func_in,
+            dsload,
+            thresin,
+            positive,
+            dstol,
+            baseline_in,
+            input_core_dims=[["time"],["time"],[],['doy'],cumu_dims],
+            output_core_dims=outdims_xrfunc,
+            vectorize=True,
+        )
+    else:
+        events_neg = xr.apply_ufunc(
+            func_in,
+            dsload,
+            thresin,
+            positive,
+            input_core_dims=[["time"],["time"],[]],
+            output_core_dims=outdims_xrfunc,
+            vectorize=True,
+        )
+    print("\t(-) Events Found in %.2fs" % (time.time()-st))
     
-# Save Negative
-st          = time.time()
-outname_neg = addstrtoext(outname,"_negative_events")
-dsout.to_netcdf(outname_neg)
-print("\tSaved (-) Events in %.2f" % (time.time()-st))
+    # Postprocess Output
+    dsout    = xr.merge([events_neg[ii].rename(metric_names[ii]) for ii in range(len(events_neg))])
+    # Reduce NaN
+    nmax     = np.nanmax(dsout.nevents)
+    # Check to see that they are all NaN after the last event
+    chk_all_nan = [np.all(np.isnan(ds.isel(eventid=nmax).data)) for ds in events_neg[:-1]]
+    if np.all(chk_all_nan):
+        print("\tReducing to Last Event ID (i=%i)" % (nmax))
+        dsout = dsout.isel(eventid=slice(0,nmax))
+        
+    # Save Negative
+    st          = time.time()
+    outname_neg = addstrtoext(outname,"_negative_events")
+    dsout.to_netcdf(outname_neg)
+    print("\tSaved (-) Events in %.2f" % (time.time()-st))
+    
+    del events_neg,dsout,dsload,thresholds_global
 
 print("Completed in %.2fs" % (time.time()-start_all))
-del events_neg,dsout,dsload,thresholds_global
-# = addstrtoext(outname,"_")
+
 
 
 

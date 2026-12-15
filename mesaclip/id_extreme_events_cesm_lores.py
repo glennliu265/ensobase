@@ -15,7 +15,6 @@ Updates
 
 """
 
-
 import time
 import numpy as np
 import matplotlib.pyplot as plt
@@ -27,86 +26,12 @@ import sys
 #%% Indicate Paths
 
 
-mhwpath = "/home/niu4/gliu8/scripts/mhw_tools/"
+mhwpath = "/glade/u/home/glennliu/scripts/mhw_tools/"
 sys.path.append(mhwpath)
 import utils as mut
 
 
 #%% Helper Functions
-    
-# def combine_consecutive_events(timeseries,event_indices,tol=1,verbose=True):
-#     # Make some adjustments based on the tolerance
-#     # Note: Asssumes timeseries has an even number of years or is evenly divisible...
-#     if type(tol) != int: # Tolerance is NOT just 1 value
-#         if len(tol) == 12: # Monthly E-Folding Tolerance
-#             # Tolerance Applied by Month
-#             nyrs     = int(len(timeseries)/12)
-#             tolcheck = np.tile(np.arange(1,13,1),nyrs)
-#             if len(timeseries)%12 != 0:
-#                 print("Warning, Timeseries is not evenly divisible by 12, indexing errors may result.")
-#                 print(tolcheck.shape)
-#                 print(timeseries.shape)
-#         elif len(tol) == 365: # Daily E-folding Tolerance
-#             # Tolerance Applied by Day of Year
-#             nyrs     = int(len(timeseries)/365)
-#             tolcheck = np.tile(np.arange(1,366,1),nyrs)
-#             if len(timeseries)%365 != 0:
-#                 print("Warning, Timeseries is not evenly divisible by 365, indexing errors may result.")
-#                 print(tolcheck.shape)
-#                 print(timeseries.shape)
-#         else:
-#             print("Invalid size for Tol... must be either a constant or array of 12 (monthly) or 365 (doy)")
-#     else:
-#         tolcheck = None
-    
-#     # Given a tolerance level, merge consecutive events
-#     # Separate into discrete events
-#     # Copied from combine_events from enso event id
-#     nevents        = len(event_indices)
-#     if verbose:
-#         print("Original Starting Count: %i Events" % nevents)
-#         print("\tCombining Events <= [%i] timesteps apart" % tol)
-    
-#     # Looping through events
-#     event_combine = []
-#     for ii in range(nevents+1): 
-        
-#         if ii == (nevents): # Don't Perform Check for the last event
-#             # if verbose:
-#             #     print("Merging last event: %s" % event_merge)
-#             event_combine.append(event_merge) # This is defined later
-#             continue
-        
-#         # Get the Index of the event
-#         ievent = event_indices[ii].item()
-        
-#         if ii == 0: # Start Array with event to calculate Distances
-#             prev_id     = ievent
-#             event_merge = [ievent,]
-#             continue
-
-#         if tolcheck is None: # Tolerance is just a single value
-#             tol_in = tol
-#         else: # Tolerance is an Array (day of year, or month)
-#             event_category = tolcheck[ievent] # Check day or month of event
-#             tol_in         = tol[event_category-1]    # -1 for Python Indexing
-            
-        
-#         if (ievent - prev_id) <= tol_in: # Consecutive Event
-#             event_merge.append(ievent)
-#             # if verbose:
-#             #     print("%i is consecutive to previous events (%s)" % (ievent,event_merge))
-#         else: # Otherwise, just add event and merge
-#             event_combine.append(event_merge)
-#             event_merge = [ievent,] # Make a new one
-#             # if verbose:
-#             #     print("Making new event sequence at %i" % (ievent))
-        
-#         prev_id = ievent
-#     nevents_combined = len(event_combine)
-#     if verbose:
-#         print("\tCulled to %i events!" % nevents_combined)
-#     return event_combine
 
 def ds_dropvars(ds,keepvars):
     '''Drop variables in ds whose name is not in the list [keepvars]'''
@@ -115,154 +40,6 @@ def ds_dropvars(ds,keepvars):
     remvar = [i for i in dsvars if i not in keepvars]
     ds = ds.drop_vars(remvar)
     return ds
-
-# def retrieve_event_metrics_arr(event_combine,timeseries,tname='max'):
-#     """
-#     Processes merged events and calculates basic statistics (max, min, mean, stdev, duration, cumulative sum)
-    
-#     Inputs
-#         event_combine : list of lists, where each element is an event and each inner list contains the indices corresponding to the event
-#         timeseries    : xr.DataArray , timeseries containing values
-
-#     Returns
-#         xr.DataSet Containing Time, Indices, and Summary Stats for each event, numbered by eventid.
-
-#     Updates ---
-#     [2026.09.23] - Updated to directly output id_first and id_last
-    
-#     See `develop_MHW_id_code.ipynb` for debgging script
-
-#     """
-#     # Given a list of lists containing indices of combined events 
-#     nevents_combined = len(event_combine)
-    
-#     # Part (1): Perform A Loop through Events =================================
-#     # Event Timing
-#     duration      = np.zeros((nevents_combined)) * np.nan
-    
-#     # Indexing
-#     id_center     = duration.copy()
-#     id_first      = duration.copy()
-#     id_last       = duration.copy()
-#     id_max        = duration.copy()
-#     id_min        = duration.copy()
-    
-#     # Event Stats
-#     event_mean    = duration.copy()
-#     event_std     = duration.copy()
-#     event_cumu    = duration.copy()
-#     for ie in range(nevents_combined):
-        
-#         eventid_loop = event_combine[ie]
-        
-#         # Get Variables  ------------------------------------------------
-#         intensities    = timeseries[eventid_loop]
-#         nconsecutive   = len(eventid_loop)
-        
-#         # Record Some Metrics -------------------------------------------
-#         # Determine Some Indices for Metrics
-#         # Index within event chunk
-#         idmax            = np.argmax(np.abs(intensities))
-#         idmin            = np.argmin(np.abs(intensities))
-#         idfirst          = 0 #eventid_loop[0]
-#         idlast           = -1 #eventid_loop[-1]
-#         idcenter         = nconsecutive // 2 # Middle is just divided by 2
-#         if not nconsecutive & 0x1: # If Evenn, shift earlier
-#             idcenter     = idcenter - 1
-        
-#         # Index from full timeseries
-#         id_center[ie]    = eventid_loop[idcenter]
-#         id_first[ie]     = eventid_loop[idfirst]
-#         id_last[ie]      = eventid_loop[idlast]
-#         id_max[ie]       = eventid_loop[idmax]
-#         id_min[ie]       = eventid_loop[idmin]
-        
-#         # Timing (Note this saves to unreadable number...)
-#         duration[ie]     = nconsecutive            # Duration (Note assumes regular spacing...)
-        
-#         # Statistics
-#         event_mean[ie]   = np.nanstd(intensities) # Mean
-#         event_std[ie]    = np.nanstd(intensities) # Standard Deviation
-#         event_cumu[ie]   = np.nansum(intensities) # Cumulative Values
-
-#     if tname == "max":
-#         id_out = id_max
-#     elif tname == "min":
-#         id_out = id_min
-#     elif tname == "center":
-#         id_out = id_center
-#     elif tname == "start":
-#         id_out = id_first
-#     elif tname == "end":
-#         id_out = id_last
-#     values_out = [timeseries[dd.astype(int)] for dd in id_out]
-#     #group2           = [duration,event_mean,event_std,event_cumu]
-#     return id_out,values_out,duration,event_mean,event_std,event_cumu,id_first,id_last
-
-# def get_rolling_threshold(timeseries,quantiles=[0.10,0.90],monthly=True):
-#     "Compute climatologically-varying percentile threshold and tile to original timeseries"
-    
-#     if monthly: # Compute Quantiles Grouping by Month
-#         thres_bymon = timeseries.groupby('time.month').quantile(quantiles,dim='time')
-#     else:       # Compute Quantiles Grouping by Day of Year
-#         thres_bymon = timeseries.groupby('time.dayofyear').quantile(quantiles,dim='time')
-#     thresholds = []
-#     nq         = len(quantiles)
-#     for qq in range(nq):
-#         thres_in = thres_bymon.isel(quantile=qq)
-#         if monthly:
-#             thres = xr.ones_like(timeseries).groupby('time.month') * thres_in
-#         else:
-#             thres = xr.ones_like(timeseries).groupby('time.dayofyear') * thres_in
-#         thres = thres.drop_vars('quantile')
-#         thresholds.append(thres)
-    
-#     thresholds = xr.concat(thresholds,dim='quantile')
-#     thresholds['quantile'] = quantiles
-#     return thresholds
-  
-# def pad_nan(indata,nmax):
-#     ndata = len(indata)
-#     return np.pad(indata,(0,nmax-ndata),'constant',constant_values=np.nan)
-
-# def id_extremes_arr(timeseries,thres,positive,eventid_max=None,tol=1,verbose=False,tname='max'):
-#     #   [2026.09.23] Updated output work with id_first and id_last
-#     #   [2026.09.30] Change so that nevents is last, makes things easier..
-#     if eventid_max is None:
-#         eventid_max = int(len(timeseries) * 0.25)
-#     # If NaN, just Continue
-#     if np.any(np.isnan(timeseries)):
-#         #print("Skipping NaN")
-#         dummy=np.zeros(eventid_max) * np.nan
-#         #output = *[dummy,]*5
-#         return dummy,dummy,dummy,dummy,dummy,dummy,dummy,0
-    
-#     # Use Thresholds to find Events 
-#     if positive == True:
-#         below      = False
-#         event_indices = np.where(timeseries > thres)[0]
-#     else:
-#         below      = True
-#         # if verbose:
-#         #     print("Looking for events below threshold")
-#         event_indices = np.where(timeseries < thres)[0]
-    
-#     nevents         = len(event_indices)
-#     # if verbose:
-#     #     print("Identified %i Events" % nevents)
-    
-#     event_combine   = combine_consecutive_events(timeseries,event_indices,tol=tol,verbose=verbose)
-#     metrics_out     = retrieve_event_metrics_arr(event_combine,timeseries,tname=tname)
-    
-#     # #id_out,values_out,duration,event_mean,event_std,event_cumu = metrics_out
-    
-#     # For Output Variables, Pad with NaN #Enter the Amount
-#     nevents         = len(metrics_out[0])
-#     #npad            = eventid_max-nevents
-#     metrics_out     = [pad_nan(arr,eventid_max) for arr in metrics_out]
-#     #print(len(metrics_out))
-#     id_out,values_out,duration,event_mean,event_std,event_cumu,id_first,id_last = metrics_out
-#     return id_out,values_out,duration,event_mean,event_cumu,id_first,id_last,nevents
 
 def makedir(expdir):
     """
@@ -300,10 +77,14 @@ def addstrtoext(name,addstr,adjust=0):
 tstart       = "1982-01-01"
 tend         = "2025-12-31" #"2025-12-31"
 outpath      = "/glade/derecho/scratch/glennliu/MESACLIP/processed/"
-expname      = "hires"
+expname      = "lores"
 vname        = "SST"
 freq         = "day_1"
 integratedintensity=False
+cull_first   = True # Set to True to cull events below minimum duration threshold before merging
+min_duration = 5
+integrate_sign_only = False
+skip_negative = True
 
 # Set Path to the Data
 procname     = "anom_detrend1_19820101-20251231_climatology1985to2014"
@@ -315,13 +96,26 @@ load_thres      = True # Set to True to use load pre-calculated threshold
 thresname       = "rolling15"
 monthly         = True # Use Monthly Thresholds (doesnt matter if load_thres=True)
 
+# Applying a Cumulative Intensity Criteria
+# (NOTE currently not supported)
+# 0 : Not applied
+# 1 : Cumulative intensity relative to percentile threshold (via thresnc)
+# 2 : Cumulative intensity relative to 1 standard deviation (via stdnc)
+# 3 : Cumulative intensity relative to zero
+cumulative_intensity_criterion = 1 # See Above for the different options...
+
+if freq=="month_1":
+    thresnc   = None # No Rolling Threshold for Monthly Data
+    thresname = "monthlythres"
+
 # Tolerance Options
-combine_tol  = 2     # Obsolute if efolding_tol is True
+combine_tol  = 2     # Set Fixed Tolerance (doesn't matter if efolding_tol is True)
 if freq == "month_1":
     print("For Monthly Resolution, automatically setting combine tolerance to 1-month")
     combine_tol = 1
 efolding_tol = False # 
 winsize      = 15
+tolname      = "efolding_winsize%i" % winsize
 if winsize == 0:
     efolding_nc    = None #"/home/niu4/gliu8/projects/mesaclip/memory/oisst_byday/daily_efolding_timescale_lagmax365_nowindow.nc"
 else:
@@ -347,7 +141,9 @@ tend         = tend.replace('-','')  #npdatetime_to_str(dsanom.time[-1]).replace
 outpath_event = "%s/events/" % outpath #"%s/anom_detrend%i_%s-%s/" % (outpath,deg,tstart,tend,)
 
 # Make Output Directory
-outdir_metrics = "%sMetrics_monthlybaseline%i_%s_%s_10to90Pct_integratedintensity%i/" % (outpath_event,monthly,thresname,tolname,integratedintensity)
+outdir_metrics = "%sMetrics_monthlybaseline%i_%s_%s_10to90Pct_cumulativeintensity%i_BaselineOnly_cullfirst%i/" % (outpath_event,monthly,thresname,tolname,cumulative_intensity_criterion,cull_first)
+if integrate_sign_only is False:
+    outdir_metrics = outdir_metrics[:-1] + "_signonly%i" % (integrate_sign_only) + "/"                                                                                      
 makedir(outdir_metrics)
 
 # Other Calculation Options
@@ -424,7 +220,13 @@ for e in np.arange(0,nens):
     print("\tThreshold Calculated in %.2fs" % (time.time()-st))
     
     # Make Function to include combine tolerance
-    func_in     = lambda ds,thres,sign : mut.id_extremes_arr(ds,thres,sign,tol=tol,integrated_threshold=integratedintensity)
+    if not efolding_tol:
+        func_in       = lambda ds,thres,sign                : mut.id_extremes_arr(ds,thres,sign,tol=tol,cull_first=cull_first,min_duration=min_duration)
+                                                                          #cumulative_intensity_criterion=cumulative_intensity_baseline)
+    else:
+        print("Warning, E-folding threshold currently not supported!")
+                                                                       
+    #func_in     = lambda ds,thres,sign : mut.id_extremes_arr(ds,thres,sign,tol=tol,integrated_threshold=integratedintensity)
     
     # First, calculate for positive ===========================================
     st         = time.time()
@@ -460,41 +262,44 @@ for e in np.arange(0,nens):
     print("\tSaved (+) Events in %.2f" % (time.time()-st))
     
     del events_pos,dsout
-    
-    # Now Calculate for Negative ===========================================
-    st         = time.time()
-    thresin    = thresholds_global.isel(quantile=0)
-    positive   = False
-    events_neg = xr.apply_ufunc(
-        func_in,
-        dsload,
-        thresin,
-        positive,
-        input_core_dims=[["time"],["time"],[]],
-        output_core_dims=outdims_xrfunc,
-        vectorize=True,
-    )
-    print("\t(-) Events Found in %.2fs" % (time.time()-st))
-    
-    # Postprocess Output
-    dsout    = xr.merge([events_neg[ii].rename(metric_names[ii]) for ii in range(len(events_neg))])
-    
-    # Reduce NaN
-    nmax     = np.nanmax(dsout.nevents)
-    # Check to see that they are all NaN after the last event
-    chk_all_nan = [np.all(np.isnan(ds.isel(eventid=nmax).data)) for ds in events_neg[:-1]]
-    if np.all(chk_all_nan):
-        print("\tReducing to Last Event ID (i=%i)" % (nmax))
-        dsout = dsout.isel(eventid=slice(0,nmax))
-    
-    # Save NetCDF
-    st          = time.time()
-    outname_neg = addstrtoext(outname,"_negative_events")
-    dsout.to_netcdf(outname_neg)
-    print("\tSaved (-) Events in %.2f" % (time.time()-st))
-    
+    if skip_negative:
+        continue
+    else:
+        # Now Calculate for Negative ===========================================
+        st         = time.time()
+        thresin    = thresholds_global.isel(quantile=0)
+        positive   = False
+        events_neg = xr.apply_ufunc(
+            func_in,
+            dsload,
+            thresin,
+            positive,
+            input_core_dims=[["time"],["time"],[]],
+            output_core_dims=outdims_xrfunc,
+            vectorize=True,
+        )
+        print("\t(-) Events Found in %.2fs" % (time.time()-st))
+        
+        # Postprocess Output
+        dsout    = xr.merge([events_neg[ii].rename(metric_names[ii]) for ii in range(len(events_neg))])
+        
+        # Reduce NaN
+        nmax     = np.nanmax(dsout.nevents)
+        # Check to see that they are all NaN after the last event
+        chk_all_nan = [np.all(np.isnan(ds.isel(eventid=nmax).data)) for ds in events_neg[:-1]]
+        if np.all(chk_all_nan):
+            print("\tReducing to Last Event ID (i=%i)" % (nmax))
+            dsout = dsout.isel(eventid=slice(0,nmax))
+        
+        # Save NetCDF
+        st          = time.time()
+        outname_neg = addstrtoext(outname,"_negative_events")
+        dsout.to_netcdf(outname_neg)
+        print("\tSaved (-) Events in %.2f" % (time.time()-st))
+        del events_neg,dsout,dsload,thresholds_global
+        
     print("Completed Ens %0i in %.2fs" % (ens,time.time()-start_all))
-    del events_neg,dsout,dsload,thresholds_global
+    
     # = addstrtoext(outname,"_")
     
 
