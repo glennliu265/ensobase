@@ -209,7 +209,7 @@ metname        = "Metrics_monthlybaseline0_rolling15_tol02_10to90Pct_cullfirst0"
 ##"Metrics_monthlybaseline1_rolling%02i_tol%02i_10to90Pct_integratedintensity0" % (rolling,tol)
 
 
-cesm_expnames = [,"mesaclip_lores",] #["mesaclip_hires","mesaclip_lores"]
+cesm_expnames = ["mesaclip_lores",] #["mesaclip_hires","mesaclip_lores"]
 countevents   = True
 
 #%% Get Timeseries for Calculations
