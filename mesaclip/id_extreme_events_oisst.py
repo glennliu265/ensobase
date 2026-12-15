@@ -74,7 +74,7 @@ vname               = "sst"
 freq                = "day_1" ##"day_1" # "day_1"#"month_1"
 procname            = "anom_detrend1_19820101-20251231_climatology1985to2014" # "anom_detrend2_19820101-20251231"# 
 #integratedintensity  = True # Set to True to apply Integrated Intensity threshold
-cull_first          = True #False # Set to True to cull events below minimu, duration before merging
+cull_first          = False #False # Set to True to cull events below minimu, duration before merging
 min_duration        = 5 # 1 
 integrate_sign_only = False
 skip_negative       = True
@@ -97,7 +97,7 @@ if freq=="month_1":
     thresname = "monthlythres"
 
 # Duration Thresholds
-combine_tol    = 1    # Set Fixed Tolerance (doesn't matter if efolding_tol is True)
+combine_tol    = 2    # Set Fixed Tolerance (doesn't matter if efolding_tol is True)
 efolding_tol   = False #False #False
 winsize        = 15
 tolname        = "efolding_winsize%i" % winsize #"ACFFitLag15" # "efolding_winsize%i" % winsize
