@@ -90,7 +90,7 @@ stdnc          = "/home/niu4/gliu8/projects/mesaclip/thresholds/%s/oisst_day_1_r
 # 1 : Cumulative intensity relative to percentile threshold (via thresnc)
 # 2 : Cumulative intensity relative to 1 standard deviation (via stdnc)
 # 3 : Cumulative intensity relative to zero
-cumulative_intensity_criterion = 1 # See Above for the different options...
+cumulative_intensity_criterion = 0 # See Above for the different options...
 
 if freq == "month_1":
     thresnc   = None # No Rolling Threshold for Monthly Data
@@ -100,7 +100,7 @@ if freq == "month_1":
 combine_tol    = 2    # Set Fixed Tolerance (doesn't matter if efolding_tol is True)
 efolding_tol   = True #False #False
 winsize        = 15
-tolname        = "efoldmonfix" #"efolding_winsize%i" % winsize #"ACFFitLag15" # "efolding_winsize%i" % winsize
+tolname        = "5daysmoothed" #"efoldmonfix" #"efolding_winsize%i" % winsize #"ACFFitLag15" # "efolding_winsize%i" % winsize
 
 if tolname == "daily_efolding_timescale_lagmax365_winsize15_ACFFitLag15.nc":
     efolding_nc    = "/home/niu4/gliu8/projects/mesaclip/memory/oisst_byday/daily_efolding_timescale_lagmax365_winsize15_ACFFitLag15.nc"
@@ -108,6 +108,8 @@ elif tolname == "efoldmonfix":
     efolding_nc    = "/home/niu4/gliu8/projects/mesaclip/memory/oisst_byday/monthly_efolding_timescale_todaily_fixmonth.nc"
 elif tolname == "efoldmoninterp":
     efolding_nc    = "/home/niu4/gliu8/projects/mesaclip/memory/oisst_byday/monthly_efolding_timescale_todaily_interp.nc"
+elif tolname == "5daysmoothed":
+    efolding_nc    = "/home/niu4/gliu8/projects/mesaclip/memory/oisst_byday/daily_efolding_timescale_lagmax365_winsize15_5daysmoothed.nc"
 else:
     if winsize == 0:
         efolding_nc    = "/home/niu4/gliu8/projects/mesaclip/memory/oisst_byday/daily_efolding_timescale_lagmax365_nowindow.nc"
