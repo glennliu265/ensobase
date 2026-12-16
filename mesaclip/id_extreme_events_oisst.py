@@ -77,7 +77,7 @@ procname            = "anom_detrend2_19820101-20251231" #"anom_detrend1_19820101
 cull_first          = False #False # Set to True to cull events below minimu, duration before merging
 min_duration        = 5 # 1 
 integrate_sign_only = False
-skip_negative       = True
+skip_negative       = True # Skip Indentification of MCWs/Cold Spells
 
 # Amplitude Thresholds
 # See `calc_rolling_threshold_oisst.py
@@ -92,18 +92,22 @@ stdnc          = "/home/niu4/gliu8/projects/mesaclip/thresholds/%s/oisst_day_1_r
 # 3 : Cumulative intensity relative to zero
 cumulative_intensity_criterion = 1 # See Above for the different options...
 
-if freq=="month_1":
+if freq == "month_1":
     thresnc   = None # No Rolling Threshold for Monthly Data
     thresname = "monthlythres"
 
 # Duration Thresholds
 combine_tol    = 2    # Set Fixed Tolerance (doesn't matter if efolding_tol is True)
-efolding_tol   = False #False #False
+efolding_tol   = True #False #False
 winsize        = 15
-tolname        = "efolding_winsize%i" % winsize #"ACFFitLag15" # "efolding_winsize%i" % winsize
+tolname        = "efoldmonfix" #"efolding_winsize%i" % winsize #"ACFFitLag15" # "efolding_winsize%i" % winsize
 
 if tolname == "daily_efolding_timescale_lagmax365_winsize15_ACFFitLag15.nc":
     efolding_nc    = "/home/niu4/gliu8/projects/mesaclip/memory/oisst_byday/daily_efolding_timescale_lagmax365_winsize15_ACFFitLag15.nc"
+elif tolname == "efoldmonfix":
+    efolding_nc    = "/home/niu4/gliu8/projects/mesaclip/memory/oisst_byday/monthly_efolding_timescale_todaily_fixmonth.nc"
+elif tolname == "efoldmoninterp":
+    efolding_nc    = "/home/niu4/gliu8/projects/mesaclip/memory/oisst_byday/monthly_efolding_timescale_todaily_interp.nc"
 else:
     if winsize == 0:
         efolding_nc    = "/home/niu4/gliu8/projects/mesaclip/memory/oisst_byday/daily_efolding_timescale_lagmax365_nowindow.nc"
