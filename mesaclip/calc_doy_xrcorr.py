@@ -53,7 +53,7 @@ if nday is not None:
     print("Load %i-day smoothed data" % nday)
     ncname = proc.addstrtoext(ncname,smooth_str)
 if spatial_smooth:
-    print("Calculated for case with spatial smoothing")
+    print("Calculating for case with spatial smoothing")
     spstr = "_binomsmoothspace"
     ncname = proc.addstrtoext(ncname,spstr)
 
@@ -64,12 +64,12 @@ print("Loaded Data in %.2fs" % (time.time()-st))
 print(dsview)
 
 winsize  = 15
-verbose  = True
-calcname = "winsize%02i" #"#_%s_%s" % (smooth)str
+verbose  = False
+calcname = "winsize%02i" % (winsize) #"#_%s_%s" % (smooth)str
 if nday is not None:
-    calcname = proc.addstrtoext(calcname,smooth_str)
+    calcname = "%s%s" % (calcname,smooth_str) #proc.addstrtoext(calcname,smooth_str)
 if spatial_smooth:
-    calcname = proc.addstrtoext(calcname,spstr)
+    calcname = "%s%s" % (calcname,spstr)#proc.addstrtoext(calcname,spstr)
 
 outdir  = "/home/niu4/gliu8/projects/mesaclip/memory/oisst_byday/%s/" % calcname
 proc.makedir(outdir)
