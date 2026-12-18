@@ -39,32 +39,50 @@ ensopath = "/home/niu4/gliu8/scripts/ensobase"
 sys.path.append(ensopath)
 import utils as ut
 
-
 st_all = time.time()
 #%% Open view of OISST (8GB for global)
 
-nday   = 5 # None for no smoothing, number of nday smoothed (see: smooth_daily_oisst,py)
+nday           = 5 # None for no smoothing, number of nday smoothed (see: smooth_daily_oisst,py)
+spatial_smooth = True
 
-st     = time.time()
+st             = time.time()
 ncpath = "/home/niu4/gliu8/share/OISST/mergetest/anom_detrend2_19820101-20251231/"
 ncname = "oisst_day_1_sst_anom.nc"
 if nday is not None:
     smooth_str = "_%idaysmoothed" % nday
     print("Load %i-day smoothed data" % nday)
     ncname = proc.addstrtoext(ncname,smooth_str)
+if spatial_smooth:
+    print("Calculated for case with spatial smoothing")
+    spstr = "_binomsmoothspace"
+    ncname = proc.addstrtoext(ncname,spstr)
 
-dsview = xr.open_dataset(ncpath+ncname).load()
-xrname = '__xarray_dataarray_variable__'
-dsview = dsview.convert_calendar('noleap') # Remove Leap Year
+dsview  = xr.open_dataset(ncpath+ncname).load()
+xrname  = '__xarray_dataarray_variable__'
+dsview  = dsview.convert_calendar('noleap') # Remove Leap Year
 print("Loaded Data in %.2fs" % (time.time()-st))
 print(dsview)
 
 outdir  = "/home/niu4/gliu8/projects/mesaclip/memory/oisst_byday/"
 
-winsize = 15
+winsize = 0
+verbose = True
+
+# Indicate which DOYs to loop over
+doy_all   = np.arange(1,366)
+nchunk    = 5 # Number of Chunks. Set to None to loop over all doy at once...
+ichunk    = 0 # Change this on each run of the script
+
+if nchunk is not None:s
+    chunksize= int(len(doy_all) / nchunk) # Size of each Chunk
+    doychunks = [np.arange(ii*chunksize,(ii+1)*chunksize)+1 for ii in range(nchunk)] # Doys by chunk
+    doyloop   = doychunks[ichunk] 
+    print("Running script for doys %i to %i" % (doyloop[0],doyloop[-1]))
+else:
+    doyloop   = doy_all
+    print("Running for all DOYs")
 
 #%%
-
 
 #doyall  = ds.time.dt.dayofyear
 nlags   = 365
@@ -110,7 +128,7 @@ if winsize == 0:
             
             corrout = xr.corr(base_var_in,lag_var_in,dim='time')
             lagcorr_day.append(corrout)
-            
+        
         lagcorr_day = xr.concat(lagcorr_day,dim='lag')
         
         outname = "%sdaily_acf_lagmax%i_nowindow_doy%03i.nc" % (outdir,nlags,doybase)
@@ -120,11 +138,14 @@ if winsize == 0:
 else:
     print("Running script with window size")
     
-    for doybase in tqdm(np.arange(1,366)):
+    for doybase in tqdm(doyloop):
         
         
         # Construct Base Window
+        st          = time.time()
         baseinfo    = proc.construct_window_doy(doybase,winsize,verbose=False)
+        if verbose:   
+            print("Completed base window construction in %.2fs" % (time.time()-st))
         
         lagcorr_day = []
         for ll in tqdm(range(nlags)):
@@ -138,27 +159,39 @@ else:
                 year_cross = False
             
             # Construct Lag Widnow
-            laginfo = proc.construct_window_doy(doylag,winsize,verbose=False)
+            st          = time.time()
+            laginfo        = proc.construct_window_doy(doylag,winsize,verbose=False)
+            if verbose:   
+                print("Completed lag window construction in %.2fs" % (time.time()-st))
             
             # Perform Indexing
+            st          = time.time()
             basevar,lagvar = proc.index_year_base_lag_xr(ds,baseinfo,laginfo,ll,verbose=False)
+            if verbose:   
+                print("Completed lag indexing in %.2fs" % (time.time()-st))
             
             # Calcualte xrcorr
+            st          = time.time()
             lagvar['time'] = basevar['time']
             corrout = xr.corr(basevar,lagvar,dim='time')
             lagcorr_day.append(corrout)
+            if verbose:   
+                print("Calculated Lag Correlation in %.2fs" % (time.time()-st))
         
         lagcorr_day = xr.concat(lagcorr_day,dim='lag')
         outname = "%sdaily_acf_lagmax%i_winsize%02i_doy%03i.nc" % (outdir,nlags,winsize,doybase)
         if nday is not None:
             outname = proc.addstrtoext(outname,smooth_str)
+        if spatial_smooth:
+            outname = proc.addstrtoext(outname,spstr)
         lagcorr_day.to_netcdf(outname)
         
         # End DOY Loop
 # 
 print("Completed Script in %.2fs" % (time.time()-st_all))
-    
 
+
+#%% Scrap below
 # #%% Quick Test if I just use xrcorr
 
 # doy_monstart = proc.get_doy_monstart()
@@ -170,3 +203,14 @@ print("Completed Script in %.2fs" % (time.time()-st_all))
 
 # print("Caluclated Lag in %.2fs" % (time.time()-st))
 
+#%% Try Construct
+
+# dsview['dayofyear'] = dsview.time.dt.dayofyear
+# constr = dsview.rolling(doy=30)
+
+# dsview=dsview.swap_dims(dict(time='dayofyear'))
+# constr = dsview.rolling(doy=30)
+# dsview = dsview.assign_coords(dict(doy=dsview.time.dt.dayofyear))
+
+
+# dsgroup = dsview.groupby(['time.dayofyear','time.year'])
