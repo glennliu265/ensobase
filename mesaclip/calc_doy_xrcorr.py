@@ -73,7 +73,7 @@ doy_all   = np.arange(1,366)
 nchunk    = 5 # Number of Chunks. Set to None to loop over all doy at once...
 ichunk    = 0 # Change this on each run of the script
 
-if nchunk is not None:s
+if nchunk is not None:
     chunksize= int(len(doy_all) / nchunk) # Size of each Chunk
     doychunks = [np.arange(ii*chunksize,(ii+1)*chunksize)+1 for ii in range(nchunk)] # Doys by chunk
     doyloop   = doychunks[ichunk] 
