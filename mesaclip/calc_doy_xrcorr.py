@@ -63,10 +63,16 @@ dsview  = dsview.convert_calendar('noleap') # Remove Leap Year
 print("Loaded Data in %.2fs" % (time.time()-st))
 print(dsview)
 
-outdir  = "/home/niu4/gliu8/projects/mesaclip/memory/oisst_byday/"
+winsize  = 15
+verbose  = True
+calcname = "winsize%02i" #"#_%s_%s" % (smooth)str
+if nday is not None:
+    calcname = proc.addstrtoext(calcname,smooth_str)
+if spatial_smooth:
+    calcname = proc.addstrtoext(calcname,spstr)
 
-winsize = 0
-verbose = True
+outdir  = "/home/niu4/gliu8/projects/mesaclip/memory/oisst_byday/%s/" % calcname
+proc.makedir(outdir)
 
 # Indicate which DOYs to loop over
 doy_all   = np.arange(1,366)
