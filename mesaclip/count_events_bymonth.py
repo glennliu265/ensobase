@@ -76,15 +76,19 @@ def count_months_by_event(startid,endid,times,verbose=False):
     return month_by_event
 
 
-def calculate_save_maxmon(ncname,dstime_daily):
+def calculate_save_maxmon(ncname,dstime_daily,dsin=None):
+    # if ds is already loaded, provide as argument dsin
+    # uses ncname to save output composites
     
     # Load Output 
     st            = time.time()
-    dsin          = xr.open_dataset(ncname).load()
+    if dsin is None:
+        dsin          = xr.open_dataset(ncname).load()
+    else:
+        dsin          = dsin
     print("Data Loaded in %.2fs" % (time.time()-st))
 
-
-    #%% Count Months for each Event
+    #% Count Months for each Event
 
     st            = time.time()
     countens = xr.apply_ufunc(
@@ -119,6 +123,7 @@ def calculate_save_maxmon(ncname,dstime_daily):
     return countens,maxcountmon
 
 def calculate_save_maxmon_dummy(ncname,dstime_daily):
+    
     # For Checking Names, Delete Later
     # Load Output 
     st            = time.time()
@@ -171,29 +176,82 @@ datpath                        = "/home/niu4/gliu8/projects/mesaclip/events/anom
 sign                           = "positive" # Just Load 1 Sign for Now
 cumulative_intensity_criterion = np.arange(4)
 
-
 # Other Necessary Variables/Paths
-
 # Date Time (MAKE SURE IS NO LEAP--must match with original indices from id_events_oisst....etc)
 dstime_daily   = xr.date_range('1982-01-01','2025-12-31',freq="D",use_cftime=True,calendar="noleap")
 dstime_monthly = xr.date_range('1982-01-01','2025-12-31',freq="MS",use_cftime=True,calendar="noleap")
 
-figpath        = "/home/niu4/gliu8/figures/bydate/2026-11-17-CGC-Baseline_update/"
+figpath        = "/home/niu4/gliu8/figures/bydate/2026-12-29-CGC/"
 proc.makedir(figpath)
 
 #procname      = "winsize0_monthres"
 winsize        = 15
 min_duration   = 5
 
+
+
+
+#%%
+# Load 3 cases
+
+# Indicate Experiments
+procpath = "/home/niu4/gliu8/projects/mesaclip/events/anom_detrend2_19820101-20251231/"
+ci       = 1
+
+expstrs  = (
+    "Metrics_monthlybaseline0_rolling15_efolding_winsize15_10to90Pct_cumulativeintensity%i_BaselineOnly_cullfirst0_signonly0" % ci,
+    "Metrics_monthlybaseline0_rolling15_5daysmoothed_10to90Pct_cumulativeintensity%i_BaselineOnly_cullfirst0_signonly0" % ci,
+    "Metrics_monthlybaseline0_rolling15_efoldmonfix_10to90Pct_cumulativeintensity%i_BaselineOnly_cullfirst0_signonly0" % ci,
+    "Metrics_monthlybaseline0_rolling15_efoldmoninterp_10to90Pct_cumulativeintensity%i_BaselineOnly_cullfirst0_signonly0" % ci,
+    )
+
+expnames = (
+    "oisst_day_1_sst_anom_efolding_winsize15_positive_events.nc",
+    "oisst_day_1_sst_anom_5daysmoothed_positive_events.nc",
+    "oisst_day_1_sst_anom_efoldmonfix_positive_events.nc",
+    "oisst_day_1_sst_anom_efoldmoninterp_positive_events.nc",
+    )
+
+expnames_long = (
+    "Unsmoothed Daily",
+    "5-day Smoothed Daily",
+    "Monthly Fixed",
+    "Monthly Interp",
+    )
+
+nexps = len(expstrs)
+
+dsevents_all = []
+for ex in tqdm(range(nexps)):
+    ncname = "%s/%s/%s" % (procpath,expstrs[ex],expnames[ex],)
+    print(ncname)
+    ds     = xr.open_dataset(ncname).load()
+    dsevents_all.append(ds)
+    
+#%% Calculate Monthly Composites
+
+for ex in tqdm(range(4)):
+    stall  = time.time()
+    
+    ncname = "%s/%s/%s" % (procpath,expstrs[ex],expnames[ex],)
+    dsin   = dsevents_all[ex]
+    _,_,   = calculate_save_maxmon(ncname,dstime_daily,dsin=dsin)
+    
+    print("Processed Set %i in %.2fs" % (ex,time.time()-stall))
+    
+
+
+
+
+
+
 #%% Load data
 
-# # Start by Testing with the hobday Defi
-# procpath      = "Metrics_monthlybaseline1_rolling15_tol02_10to90Pct_cumulativeintensity0_BaselineOnly"
-# ncname        = "%s/%s/oisst_day_1_sst_anom_tol02_%s_events.nc" % (datpath,procpath,sign)
+# Start by Testing with the hobday Defi
+procpath      = "Metrics_monthlybaseline1_rolling15_tol02_10to90Pct_cumulativeintensity0_BaselineOnly"
+ncname        = "%s/%s/oisst_day_1_sst_anom_tol02_%s_events.nc" % (datpath,procpath,sign)
 
-# _,_ = calculate_save_maxmon(ncname,dstime_daily)
-
-#%% Now Also Process Cumulative Indices
+_,_ = calculate_save_maxmon(ncname,dstime_daily)
 
 # Just Load Positive Events
 
