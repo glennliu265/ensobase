@@ -68,7 +68,7 @@ def preproc_dataset(ds,varlist):
 
 def cmode_fit_loop_lpf(varanom_in,ninoid_in,lpfmon,periodname,
                        poster_path,expname,vname,
-                       ):
+                       semi=False,save_variables=True):
     """
     Loop Version of below. Fit Cmode Model Hierarchy and Save Output
     
@@ -80,9 +80,18 @@ def cmode_fit_loop_lpf(varanom_in,ninoid_in,lpfmon,periodname,
         poster_path (STR) --> Output Path
         expname     (STR) --> Name of Experiment
         vname       (STR) --> Variable Name
+        semi        (BOOL) --> True to run also include fit to semi-annual frequencies
+        save_variables (BOOL) --> True to also save Nino3.4 Index and LPF Anomalies
     
     """
+    
     fitnames         = ["NinoOnly","CmodeOnly","CmodeNino"]
+    
+    def addsemi(x,semi):
+        if semi:
+            return proc.addstrtoext(x,"_semi")
+        else:
+            return x
     
     # Apply Low Pass Filter
     st               = time.time()
@@ -90,8 +99,8 @@ def cmode_fit_loop_lpf(varanom_in,ninoid_in,lpfmon,periodname,
     print("Applied LPF in %.fs" % (time.time()-st))
     
     # Fit Models
-    models           = fit_cmode_enso_hierarchy(varanom_in,ninoid_in)
-    models_lpf       = fit_cmode_enso_hierarchy(varanom_in_lpf,ninoid_in)
+    models           = fit_cmode_enso_hierarchy(varanom_in,ninoid_in,semi=semi)
+    models_lpf       = fit_cmode_enso_hierarchy(varanom_in_lpf,ninoid_in,semi=semi)
     
     # Save Output 
     st = time.time()
@@ -101,6 +110,7 @@ def cmode_fit_loop_lpf(varanom_in,ninoid_in,lpfmon,periodname,
         # Save Regular
         ds_out       = models[fitname]
         outname      = "%s%s_fit_%s_%s_%s.nc" % (poster_path,vname,expname,periodname,fitname) # "cre_fit_NinoOnly
+        outname      = addsemi(outname,semi)
         ds_out.to_netcdf(outname)
         
         # Save LPF
@@ -109,25 +119,25 @@ def cmode_fit_loop_lpf(varanom_in,ninoid_in,lpfmon,periodname,
         ds_out_lpf.to_netcdf(outname_lpf)
         
     # Also Save Variables (Original and LPF), and Nino3.4
-    # Full Anomaly
-    outname      = "%s%s_anomaly_%s_%s.nc" % (poster_path,vname,expname,periodname)
-    varanom_in.to_netcdf(outname)
-    # LPF Anomaly
-    outname_lpf  = proc.addstrtoext(outname,"_LPF%02i" % lpfmon)
-    varanom_in_lpf.to_netcdf(outname_lpf)
+    if save_variables:
+        # Full Anomaly
+        outname      = "%s%s_anomaly_%s_%s.nc" % (poster_path,vname,expname,periodname)
+        varanom_in.to_netcdf(outname)
+        # LPF Anomaly
+        outname_lpf  = proc.addstrtoext(outname,"_LPF%02i" % lpfmon)
+        varanom_in_lpf.to_netcdf(outname_lpf)
     
-    # Nino3.4 Index
-    
-    outname_nino =  "%sNino34_%s_%s.nc" % (poster_path,expname,periodname)
-    if not os.path.exists(outname_nino):
-        ninoid_in.to_netcdf(outname_nino)
-    else:
-        print("Not Saving Nino3.4 as it has already exists.")
+        # Nino3.4 Index
+        outname_nino =  "%sNino34_%s_%s.nc" % (poster_path,expname,periodname)
+        if not os.path.exists(outname_nino):
+            ninoid_in.to_netcdf(outname_nino)
+        else:
+            print("Not Saving Nino3.4 as it has already exists.")
     print("Period Output for %s saved in %.fs" % (expname,time.time()-st))
     
     return varanom_in_lpf,models,models_lpf
 
-def fit_cmode_enso_hierarchy(v_in,ninoid_in):
+def fit_cmode_enso_hierarchy(v_in,ninoid_in,semi=False,save_variables=True):
     # note: Time Dimensions for varanom_in and ninoid_in should match
     # outputs dict with
     # "NinoOnly" Fit to Linear ENSO
@@ -139,9 +149,16 @@ def fit_cmode_enso_hierarchy(v_in,ninoid_in):
     # Fit for ENSO Only
     ninofit_var      = proc.xr_linfit(v_in,ninoid_in,deg=1) 
     # Fit for Cmode + ENSO Only
-    ctonefit_var     = ut.fit_ctone_pointwise(v_in,ninoid_in,linear_enso=True,fix_frequency_offset=True)
-    # Fit for Cmode Only
-    ctoneonlyfit_var = ut.fit_ctone_pointwise(v_in,ninoid_in,linear_enso=False,fix_frequency_offset=True)
+    
+    if semi:
+        print("Including fit to semi-annual frequencies...")
+        ctonefit_var     = ut.fit_cmode_semi_pointwise(v_in,ninoid_in,linear_enso=True)
+        # Fit for Cmode Only
+        ctoneonlyfit_var = ut.fit_cmode_semi_pointwise(v_in,ninoid_in,linear_enso=False)
+    else:
+        ctonefit_var     = ut.fit_ctone_pointwise(v_in,ninoid_in,linear_enso=True,fix_frequency_offset=True)
+        # Fit for Cmode Only
+        ctoneonlyfit_var = ut.fit_ctone_pointwise(v_in,ninoid_in,linear_enso=False,fix_frequency_offset=True)
     print("Completed All Fits in %.2fs" % (time.time()-st))
     
     models = {
@@ -289,9 +306,10 @@ Two Different Modes
 --------------------
 nino34 : Fit to Niño3.4 Index
 cpep   : Fit to CP/EP Index
+semi   : Fit to Niño3.4 and SEMI
 
 """
-mode  = "cpep" # see above
+mode  = "semi" # see above
 
 nexps = len(expnames)
 nvars = len(vnames)
@@ -356,7 +374,13 @@ awi_late_anom  = [preproc_dataset(ds,vnames) for ds in vars_awi_late]
 
 #%% Calculate ENSO ID for each case
 
-if mode == "nino34":
+if mode == "nino34" or mode == "semi":
+    if mode == "semi":
+        semi = True
+        save_var = False
+    else:
+        semi = False
+        save_var = True
     
     print("Calculating and fitting to the Niño3.4 Index")
     
@@ -405,7 +429,7 @@ if mode == "nino34":
             
             # Fit Models and Save
             varanom_in_lfp,models,models_lpf = cmode_fit_loop_lpf(varanom_in,ninoid_in,lpfmon,periodname,
-                                   poster_path,expnames[ex],vname,)
+                                   poster_path,expnames[ex],vname,semi=semi,save_variables=save_var)
             
             if ex < 2:
                 print("\tAlso Performing Early Calculations for %s" % (expnames[ex]))
@@ -416,7 +440,7 @@ if mode == "nino34":
                 
                 # Fit Models and Save
                 varanom_in_lfp,models,models_lpf = cmode_fit_loop_lpf(varanom_in,ninoid_in,lpfmon,periodname,
-                                       poster_path,expnames[ex],vname,)
+                                       poster_path,expnames[ex],vname,semi=semi,save_variables=save_var)
                 # End Early Period Calculation
             # End Experiment Loop
                 
@@ -440,7 +464,7 @@ if mode == "nino34":
         
         # Fit Models and Save
         _,_,_ = cmode_fit_loop_lpf(varanom_in,ninoid_in,lpfmon,periodname,
-                               poster_path,expname,vname,)
+                               poster_path,expname,vname,semi=semi,save_variables=save_var)
      
 elif mode == "cpep":
     print("Calculating and fitting to the CP/EP Index")
