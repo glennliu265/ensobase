@@ -37,8 +37,10 @@ convolve_kernel_ccf         : (c) Convolve radiative kernel with ccf variable
 combine_events              : (g) Given identified events, combine similar events and get other traits (duration, etc)
 fit_ctone_enso              : (g) Fit Combination Tone Model
 fit_ctone_cp_ep             : (g) Fit C-mode Model with EP and CP Indices, Fixed Frequency + Offset
+fit_cmode_semi              : (g) Fit Combination Tone Model with both Semi and Annual frequencies
 fit_ctone_cp_ep_pointwise   : (g) Pointwise Application of fit_ctone_enso
 fit_cpep_pointwise          : (g) Pointwise Application of fit_ctone_cpep
+fit_cmode_semi_pointwise    : (g) Pointwise Application of fit_cmode_semi_
 generate_periods            : (c) Generate Periods for a sliding window of a selected length
 get_early_late_periods      : (c) Get N earliest/latest periods for a DataArray
 get_moving_segments         : (g) Subset timeseries into segments with a sliding window
@@ -992,6 +994,163 @@ def fit_ctone_cp_ep(anomalies,cp_index,ep_index,tmax=None,initial_guess=None,deb
         outdict['beta_ep1'] = beta_ep1
     return outdict
 
+
+def fit_cmode_semi(anomalies,enso_index,tmax=None,initial_guess=None,debug=True,
+                   linear_enso=False,verbose=False,):
+    # Fit Idealized Combination Tone Model to Anomalie Timeserise [anomalies]
+    # Main difference from [proc.fit_sinfunc] above is that we multiple sine function
+    # By ENSO Timeseries [ensoid] and allow for flexibility in the period
+    # Inputs:
+    # [anomalies] (xr.DataArray)    : 1-d anomaly timeseries to fit
+    # [ensoid] (xr.DataArray)       : 1-d ENSO Timeseries
+    # [tmax]  (int)                 : max index of timeseries to subset...
+    # [Initial Guess] (array)       : Guess of initial parameter values. None to use default guess.
+    # [debug] (bool)                : True to Make Timeseries Plot
+    # [linear_enso] (bool)          : True to add linear ENSO term (beta) Nino3.4
+    # [use_sine] (bool)             : True to assume sin(a+b), False to use cos(a+b) (yields same answer...)
+    # [fix_frequency_offset] (bool) : Use fixed annual cycle freq (2*pi/12) and fixed offset (0)
+    #
+    # Outputs: Dict Containing:
+    # [Parameter Estimates] (int), (amplitude,frequency,phase,offset)
+    # [prediction] (xr.DataArray) : Modeled 1-D anomaly timeseries
+    # [fitfunc] (function)        : Function with parameters input
+    # [period] (numeric)          : 1/frequency, multiply by 2*np.pi to convert
+    # [corr] (numeric)            : Correlation between modeled + actual y
+    # [r2] (numeric)              : r2between modeled + actual y
+    # 
+    # For Debugging Script, see `simple_mode_ctone.ipynb`
+
+    # ==== 
+    
+    # Get Length of Time
+    if tmax is not None:
+        y      = anomalies[:tmax]
+        ensoin = enso_index[:tmax]
+    else:
+        y      = anomalies.copy()
+        ensoin = enso_index.copy()
+    ntime = len(y)
+    x     = np.arange(ntime)
+    
+    # Assume Offset and Frequency are Fixed
+    fix_offset         = 0            # Assume centered around 0
+    fix_frequency_ann  = 2*np.pi / 12 # Seasonal Cycle
+    fix_frequency_semi = 2*np.pi / 6  # Semi-Annual Cycle
+    
+    # # Detect Number of Indices
+    # if type(indices) == list:
+    #     n_indices = len(enso_indices)
+    # else:
+    #     n_indices = 1
+    
+    # Make the function (based on angle sum identities)
+    # Note: In this Case, Frequency and Offset are Fixed
+    if linear_enso:
+        def sine_func_ctone(t,
+                            beta,
+                            beta_ann,phase_ann,
+                            beta_semi,phase_semi,
+                            ):
+            linear_enso_term = beta * ensoin
+            cmode_ann_term   = beta_ann * ensoin *  ( (np.cos(phase_ann) * np.cos(fix_frequency_ann*t)) - (np.sin(phase_ann) * np.sin(fix_frequency_ann*t)) ) + fix_offset
+            cmode_semi_term  = beta_semi * ensoin * ( (np.cos(phase_semi) * np.cos(fix_frequency_semi*t)) - (np.sin(phase_semi) * np.sin(fix_frequency_semi*t)) ) + fix_offset
+            return linear_enso_term + cmode_ann_term + cmode_semi_term
+    else:
+        def sine_func_ctone(t,
+                            beta_ann,phase_ann,
+                            beta_semi,phase_semi,
+                            ):
+            cmode_ann_term   = beta_ann * ensoin *  ( (np.cos(phase_ann) * np.cos(fix_frequency_ann*t)) - (np.sin(phase_ann) * np.sin(fix_frequency_ann*t)) ) + fix_offset
+            cmode_semi_term  = beta_semi * ensoin * ( (np.cos(phase_semi) * np.cos(fix_frequency_semi*t)) - (np.sin(phase_semi) * np.sin(fix_frequency_semi*t)) ) + fix_offset
+            return cmode_ann_term + cmode_semi_term
+    
+    # Make initial Guess
+    if initial_guess is None:
+        guess_amplitude = 2 * np.nanstd(y) # Amplitude ~ 2*Standard Deviation
+        guess_phase     = 0                # Assume no phase shift
+        
+    
+        if linear_enso:            
+            initial_guess = [guess_amplitude,
+                             guess_amplitude,
+                             guess_phase,
+                             guess_amplitude,
+                             guess_phase,
+                            ]
+        else:
+            initial_guess = [guess_amplitude,
+                             guess_phase,
+                             guess_amplitude,
+                             guess_phase,
+                            ]
+    
+    # Make the Fit
+    params, covariance = sp.optimize.curve_fit(sine_func_ctone, x, y, p0=initial_guess)
+    
+    # Extract Parameters
+    if linear_enso:
+        beta,beta_ann,phase_ann,beta_semi,phase_semi = params
+    else:
+        beta_ann,phase_ann,beta_semi,phase_semi = params
+    
+    if linear_enso:
+        model = lambda t: sine_func_ctone(t,
+                                          beta,
+                                          beta_ann,phase_ann,
+                                          beta_semi,phase_semi,
+                                          )
+    else:
+        model = lambda t: sine_func_ctone(t,
+                            beta_ann,phase_ann,
+                            beta_semi,phase_semi,
+                            )
+    y_fit  = model(x)
+    r2     = np.corrcoef(y,y_fit)[0,1]**2
+
+    # Plot If Debug Mode is One
+    if debug:
+
+        fig,ax = plt.subplots(1,1,constrained_layout=True,figsize=(12.5,4))
+
+        # Plot Target Timeseries and Fit
+        if type(y) == xr.core.dataarray.DataArray:
+            plotx  = y.time
+        else:
+            plotx  = np.arange(y.shape[0])
+        l1 = ax.plot(plotx,y,alpha=0.8,c='k',marker="o",markersize=1.5,linewidth=0.55,label="Target Anomaly Timeseries",ls='dashed',zorder=8)
+        l2 = ax.plot(plotx,y_fit,c='magenta',lw=2.5,label="Combination Tone Fit, $r^2$=%.2f%%" % (r2*100),alpha=0.6,zorder=9)
+        
+        # Plot EP/CP Indices
+        ax2 = ax.twinx()
+        l3  = ax2.plot(plotx,enso_index,c='cornflowerblue',lw=0.5,label="ENSO Index")
+        ax2 = viz.change_axcol('right',c='gray',ax=ax2)
+        ax2.set_ylabel(r"ENSO Index ($\degree C)$")
+        
+        # Create Legend
+        lns  = l1+l2+l3
+        labs = [l.get_label() for l in lns]
+        ax.legend(lns,labs,ncol=4)
+        ax.set_xlabel("Time")
+        ax.set_ylabel("Anomaly")
+    
+    # Prepare Output Dictionary
+    outdict = dict(
+        beta_ann=beta_ann,
+        phase_ann=phase_ann,
+        beta_semi=beta_semi,
+        phase_semi=phase_semi,
+        offset=fix_offset,
+        frequency_ann=fix_frequency_ann,
+        frequency_semi=fix_frequency_semi,
+        prediction = y_fit,
+        fitfunc=model,
+        corr=np.corrcoef(y,y_fit),
+        r2=r2,
+        )
+    if linear_enso:
+        outdict['beta'] = beta
+    return outdict
+
 def fit_ctone_cp_ep_pointwise(ds,cp_index,ep_index,return_ds=True,
                         linear_enso=False):
     
@@ -1065,6 +1224,79 @@ def fit_ctone_cp_ep_pointwise(ds,cp_index,ep_index,return_ds=True,
         ep_index,
         linear_enso,
         input_core_dims=[['time'],['time'],['time'],[]],
+        output_core_dims=output_core_dims,
+        vectorize=True,
+        )
+    print("Completed fit in %.2fs" % (time.time()-stxr))
+    
+    # Place in DataSet
+    if return_ds:
+        dsout = [dsout[ii].rename(varlist[ii]) for ii in range(len(varlist))]
+        dsout = xr.merge(dsout)
+        dsout = dsout.rename(dict(prediction='ypred'))
+    return dsout
+
+
+def fit_cmode_semi_pointwise(ds,enso_index,return_ds=True,
+                        linear_enso=False):
+    
+    # Pointwise application of fit_sinfunc
+    def unpack_sinfit(target,enso_index,debug=False,linear_enso=linear_enso):
+        t      = np.arange(len(target))
+
+        # Determine List of Variables
+        if linear_enso:
+            varlist = ['beta',
+                       'beta_ann','phase_ann',
+                       'beta_semi','phase_semi',
+                       'r2','prediction',]
+        else:
+            varlist = [
+                       'beta_ann','phase_ann',
+                       'beta_semi','phase_semi',
+                       'r2','prediction',]  
+        
+        if np.any(np.isnan(target)):
+            if linear_enso: # Np.NaN for each parameter, and same length as time for prediction
+                values_out = [np.nan,]*6 + [t*np.nan]
+            else:
+                values_out = [np.nan,]*5 + [t*np.nan]
+        else:
+            
+            fitout     = fit_cmode_semi(target,enso_index,debug=False,linear_enso=linear_enso)
+            values_out = [fitout[key] for key in varlist] # List of values to output
+        
+        #print(values_out)
+        #return values_out # Apparently it doesnt take a list... has to be output items explicitly
+        if linear_enso:
+            beta,beta_ann,phase_ann,beta_semi,phase_semi,r2,prediction = values_out
+            return beta,beta_ann,phase_ann,beta_semi,phase_semi,r2,prediction
+        else:
+            beta_ann,phase_ann,beta_semi,phase_semi,r2,prediction = values_out
+            return beta_ann,phase_ann,beta_semi,phase_semi,r2,prediction
+    
+    stxr = time.time()
+    if linear_enso:
+        output_core_dims = [[],]*6 + [['time',]]
+        varlist = ['beta',
+                    'beta_ann','phase_ann',
+                    'beta_semi','phase_semi',
+                    'r2','prediction',]
+        
+    else:
+        output_core_dims = [[],]*5 + [['time',]]
+        varlist = [
+                   'beta_ann','phase_ann',
+                   'beta_semi','phase_semi',
+                   'r2','prediction',]
+    
+    
+    dsout = xr.apply_ufunc(
+        unpack_sinfit,
+        ds,
+        enso_index,
+        linear_enso,
+        input_core_dims=[['time'],['time'],[]],
         output_core_dims=output_core_dims,
         vectorize=True,
         )
